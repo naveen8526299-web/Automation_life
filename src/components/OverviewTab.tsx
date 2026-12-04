@@ -40,6 +40,23 @@ interface OverviewTabProps {
   onNavigate: (tab: 'overview' | 'gmail' | 'careerradar' | 'settings' | 'n8n') => void;
 }
 
+function formatRunTimestamp(iso: string, timeZone: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: timeZone || 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
+  return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}:${get('second')}`;
+}
+
 export function OverviewTab({
   settings,
   skills,
@@ -436,8 +453,8 @@ export function OverviewTab({
                     </td>
                     <td className="py-2.5 pr-4 text-slate-600">{run.itemsProcessed}</td>
                     <td className="py-2.5 pr-4 text-slate-600">{run.summary}</td>
-                    <td className="py-2.5 whitespace-nowrap text-xs text-slate-400">
-                      {new Date(run.finishedAt).toLocaleString()}
+                    <td className="py-2.5 whitespace-nowrap font-mono text-xs text-slate-400">
+                      {formatRunTimestamp(run.finishedAt, settings.timezone)}
                     </td>
                   </tr>
                 ))}

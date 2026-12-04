@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { rm } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { readStore } from './store.ts';
@@ -10,15 +11,22 @@ import {
   runGmailFlow2StarAndRemind,
 } from './workflows.ts';
 
-const STORE_FILE = path.join(process.cwd(), 'data', 'automation-life.json');
+const TEST_STORE_FILE = path.join(
+  os.tmpdir(),
+  `automation-life-test-${process.pid}.json`,
+);
+
+test.before(async () => {
+  process.env.AUTOMATION_LIFE_STORE_PATH = TEST_STORE_FILE;
+  await rm(TEST_STORE_FILE, { force: true });
+});
 
 test.after(async () => {
-  await rm(STORE_FILE, { force: true });
+  await rm(TEST_STORE_FILE, { force: true });
+  delete process.env.AUTOMATION_LIFE_STORE_PATH;
 });
 
 test('end-to-end simulation flows work for Gmail and CareerRadar', async () => {
-  await rm(STORE_FILE, { force: true });
-
   const flow1 = await runGmailFlow1CleanPromotions({ mode: 'simulation' });
   assert.equal(flow1.run.status, 'success');
   assert.equal(flow1.logs.length, 3);

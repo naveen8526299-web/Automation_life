@@ -11,8 +11,12 @@ import type {
   StoreData,
 } from './types.ts';
 
-const DATA_DIR = path.join(process.cwd(), 'data');
-const STORE_PATH = path.join(DATA_DIR, 'automation-life.json');
+function getStorePath(): string {
+  return (
+    process.env.AUTOMATION_LIFE_STORE_PATH ||
+    path.join(process.cwd(), 'data', 'automation-life.json')
+  );
+}
 
 let writeChain: Promise<void> = Promise.resolve();
 
@@ -116,9 +120,10 @@ function mergeWithDefaults(raw: Partial<StoreData> | null | undefined): StoreDat
 }
 
 export async function readStore(): Promise<StoreData> {
-  await mkdir(DATA_DIR, { recursive: true });
+  const storePath = getStorePath();
+  await mkdir(path.dirname(storePath), { recursive: true });
   try {
-    const content = await readFile(STORE_PATH, 'utf8');
+    const content = await readFile(storePath, 'utf8');
     return mergeWithDefaults(JSON.parse(content) as Partial<StoreData>);
   } catch {
     const initial = createDefaultStore();
@@ -128,10 +133,11 @@ export async function readStore(): Promise<StoreData> {
 }
 
 async function writeStoreAtomic(data: StoreData): Promise<void> {
-  await mkdir(DATA_DIR, { recursive: true });
-  const tmpPath = `${STORE_PATH}.${Date.now()}.tmp`;
+  const storePath = getStorePath();
+  await mkdir(path.dirname(storePath), { recursive: true });
+  const tmpPath = `${storePath}.${Date.now()}.tmp`;
   await writeFile(tmpPath, JSON.stringify(data, null, 2), 'utf8');
-  await rename(tmpPath, STORE_PATH);
+  await rename(tmpPath, storePath);
 }
 
 export async function updateStore(
