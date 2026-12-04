@@ -21,7 +21,7 @@ async function fetchWithRetry(url: string, init?: RequestInit, retries = 3): Pro
   while (true) {
     const res = await fetch(url, init);
     if ((res.status === 429 || res.status === 503) && attempt < retries) {
-      const waitMs = 600 * Math.pow(2, attempt);
+      const waitMs = 1500 * Math.pow(2, attempt);
       await new Promise((r) => setTimeout(r, waitMs));
       attempt += 1;
       continue;

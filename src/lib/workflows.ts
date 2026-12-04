@@ -301,15 +301,28 @@ export async function runGmailFlow1CleanPromotions(options?: {
       const accessToken = await getValidGoogleAccessToken();
       const listed = await gmailListMessages(accessToken, query, maxPerRun);
       if (listed.length > 0) {
-        messages = await mapInChunks(listed, 8, (item) =>
-          gmailGetMessage(accessToken, item.id, 'metadata'),
-        );
         if (!dryRun) {
           await gmailBatchTrash(
             accessToken,
             listed.map((m) => m.id),
           );
         }
+        // Fetch metadata only for a sample (up to 25) to stay well within Gmail per-minute quota
+        const previewItems = listed.slice(0, 25);
+        const previews = await mapInChunks(previewItems, 5, (item) =>
+          gmailGetMessage(accessToken, item.id, 'metadata'),
+        );
+        const remaining = listed.slice(25).map((item, idx) => ({
+          id: item.id,
+          threadId: item.threadId,
+          subject: `Promotional email #${26 + idx} (${item.id})`,
+          from: 'Batch cleaned via Gmail query',
+          dateHeader: '',
+          snippet: query,
+          bodyText: '',
+          labelIds: ['CATEGORY_PROMOTIONS'],
+        }));
+        messages = [...previews, ...remaining];
       }
     } else {
       messages = SAMPLE_PROMO_EMAILS.slice(0, maxPerRun);
@@ -392,9 +405,6 @@ export async function runGmailDeepCleanup(options: {
       const accessToken = await getValidGoogleAccessToken();
       const listed = await gmailListMessages(accessToken, query, 500);
       if (listed.length > 0) {
-        messages = await mapInChunks(listed, 8, (item) =>
-          gmailGetMessage(accessToken, item.id, 'metadata'),
-        );
         if (!dryRun) {
           if (permanent) {
             await mapInChunks(listed, 5, (item) =>
@@ -407,6 +417,21 @@ export async function runGmailDeepCleanup(options: {
             );
           }
         }
+        const previewItems = listed.slice(0, 25);
+        const previews = await mapInChunks(previewItems, 5, (item) =>
+          gmailGetMessage(accessToken, item.id, 'metadata'),
+        );
+        const remaining = listed.slice(25).map((item, idx) => ({
+          id: item.id,
+          threadId: item.threadId,
+          subject: `Old promotional email #${26 + idx} (${item.id})`,
+          from: 'Batch cleaned via Gmail query',
+          dateHeader: '',
+          snippet: query,
+          bodyText: '',
+          labelIds: ['CATEGORY_PROMOTIONS'],
+        }));
+        messages = [...previews, ...remaining];
       }
     } else {
       messages = SAMPLE_PROMO_EMAILS;
