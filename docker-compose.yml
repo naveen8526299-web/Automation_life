@@ -1,0 +1,15 @@
+services:
+  automation-life:
+    build: .
+    container_name: automation-life
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - TZ=Asia/Kolkata
+      - APP_BASE_URL=http://localhost:3000
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/app/data

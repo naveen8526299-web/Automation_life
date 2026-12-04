@@ -1,0 +1,265 @@
+{
+  "name": "Gmail Cleanup, Starring & Calendar Reminder Agent",
+  "settings": {
+    "timezone": "Asia/Kolkata",
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "schedule-daily",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        120,
+        120
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "get-promotions",
+      "name": "Get many messages",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        360,
+        120
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {
+          "q": "category:promotions older_than:1d"
+        }
+      }
+    },
+    {
+      "id": "trash-promotions",
+      "name": "Add label to message",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        600,
+        120
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "addLabels",
+        "messageId": "={{ $json.id }}",
+        "labelIds": [
+          "TRASH"
+        ]
+      }
+    },
+    {
+      "id": "schedule-hourly",
+      "name": "Schedule Trigger1",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        120,
+        360
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "get-important-meeting",
+      "name": "Get many messages1",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        360,
+        360
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "getAll",
+        "limit": 20,
+        "filters": {
+          "q": "(is:important OR subject:(meeting OR invitation OR interview OR \"google meet\")) newer_than:1d -is:starred -category:promotions"
+        }
+      }
+    },
+    {
+      "id": "star-message",
+      "name": "Add label to message1",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        600,
+        360
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "addLabels",
+        "messageId": "={{ $json.id }}",
+        "labelIds": [
+          "STARRED"
+        ]
+      }
+    },
+    {
+      "id": "if-meeting",
+      "name": "If Meeting Email",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        840,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ ($json.Subject || \"\") + \" \" + ($json.snippet || \"\") }}",
+              "operation": "regex",
+              "value2": "(meeting|invitation|interview|google meet|Date:\\s*\\d{1,2}[-/]\\d{1,2}[-/]\\d{4})"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-meeting-datetime",
+      "name": "Parse Meeting Date & Time",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        360
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const subject = $json.Subject || \"\";\nconst text = `${subject}\\n${$json.snippet || \"\"}\\n${$json.textPlain || \"\"}`;\nconst dmy = text.match(/(?:date\\s*:\\s*)?(\\d{1,2})[-/](\\d{1,2})[-/](\\d{4})/i);\nconst range = text.match(/(?:time\\s*:\\s*)?(\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?)\\s*(?:-|to|–)\\s*(\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?)/i);\nconst parseClock = (raw) => {\n  const m = raw.trim().toLowerCase().replace(/\\s+/g, \"\").match(/^(\\d{1,2})(?:[:.](\\d{2}))?(am|pm)?$/);\n  if (!m) return null;\n  let h = Number(m[1]), min = Number(m[2] || 0);\n  if (m[3] === \"pm\" && h < 12) h += 12;\n  if (m[3] === \"am\" && h === 12) h = 0;\n  return { h, min };\n};\nlet start = $now.plus(1, \"hour\").toISO();\nlet end = $now.plus(2, \"hour\").toISO();\nif (dmy && range) {\n  const sc = parseClock(range[1]);\n  const ec = parseClock(range[2]);\n  if (sc) {\n    const pad = (n) => String(n).padStart(2, \"0\");\n    const y = dmy[3], mo = pad(dmy[2]), d = pad(dmy[1]);\n    start = `${y}-${mo}-${d}T${pad(sc.h)}:${pad(sc.min)}:00+05:30`;\n    end = ec ? `${y}-${mo}-${d}T${pad(ec.h)}:${pad(ec.min)}:00+05:30` : start;\n  }\n}\nreturn { json: { ...$json, parsedStart: start, parsedEnd: end } };"
+      }
+    },
+    {
+      "id": "create-calendar-event",
+      "name": "Create an event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        360
+      ],
+      "parameters": {
+        "resource": "event",
+        "operation": "create",
+        "start": "={{ $json.parsedStart }}",
+        "end": "={{ $json.parsedEnd }}",
+        "useDefaultReminders": false,
+        "additionalFields": {
+          "summary": "={{ $('Get many messages1').item.json.Subject }}"
+        },
+        "remindersUi": {
+          "remindersValues": [
+            {
+              "method": "popup",
+              "minutes": 15
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get many messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many messages": {
+      "main": [
+        [
+          {
+            "node": "Add label to message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger1": {
+      "main": [
+        [
+          {
+            "node": "Get many messages1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many messages1": {
+      "main": [
+        [
+          {
+            "node": "Add label to message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add label to message1": {
+      "main": [
+        [
+          {
+            "node": "If Meeting Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Meeting Email": {
+      "main": [
+        [
+          {
+            "node": "Parse Meeting Date & Time",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Parse Meeting Date & Time": {
+      "main": [
+        [
+          {
+            "node": "Create an event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

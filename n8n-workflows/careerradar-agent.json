@@ -1,0 +1,317 @@
+{
+  "name": "CareerRadar Agent",
+  "settings": {
+    "timezone": "Asia/Kolkata",
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "schedule-7am",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        120,
+        140
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fetch-jobs",
+      "name": "Fetch jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        360,
+        140
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://jobicy.com/api/v2/remote-jobs?count=20&tag=python"
+      }
+    },
+    {
+      "id": "shape-jobs",
+      "name": "Shape jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        120
+      ],
+      "parameters": {
+        "jsCode": "const jobs = ($input.first().json.jobs || []).slice(0, 10);\nconst list = jobs.map((j, i) => `${i + 1}. Company: ${j.companyName} | Role: ${j.jobTitle} | Link: ${j.url} | Level: ${j.jobLevel} | Details: ${String(j.jobExcerpt || \"\").slice(0, 300)}`).join(\"\\n\");\nreturn [{ json: { jobs: list } }];"
+      }
+    },
+    {
+      "id": "ai-agent",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        840,
+        120
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "You are CareerRadar, a job-matching agent.\n1. Call the Get_profile tool. A skill with level 2 or more counts as \"have it\".\n2. Score every job below against my skills (score = percent of required skills I have).\n3. Reply with JSON objects only, one per job, in this form:\n{\"company\":\"\",\"role\":\"\",\"link\":\"\",\"score\":0,\"matched\":\"\",\"missing\":\"\",\"action\":\"\"}\nAction: \"apply now\" if score is 60 or more, otherwise \"learn the missing skills first\".\nDo not invent skills that are not in my profile.\n\nJobs:\n{{ $json.jobs }}"
+      }
+    },
+    {
+      "id": "clean-job",
+      "name": "Clean job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        120
+      ],
+      "parameters": {
+        "jsCode": "const text = $input.first().json.output || \"\";\nconst chunks = text.match(/\\{[^{}]*\\}/g) || [];\nconst today = $now.format(\"yyyy-MM-dd\");\nconst out = [];\nfor (const c of chunks) {\n  let j; try { j = JSON.parse(c); } catch (e) { continue; }\n  const s = v => Array.isArray(v) ? v.join(\", \") : String(v || \"\");\n  out.push({ json: { date: today, company: s(j.company), role: s(j.role), source: \"Jobicy\", link: s(j.link), score: Number(j.score) || 0, matched: s(j.matched), missing: s(j.missing), action: s(j.action) } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "upsert-jobs",
+      "name": "Upsert",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1340,
+        120
+      ],
+      "parameters": {
+        "operation": "upsert",
+        "table": "Jobs",
+        "columns": {
+          "matchingColumns": [
+            "link"
+          ]
+        }
+      }
+    },
+    {
+      "id": "save-error",
+      "name": "Save error",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        600,
+        300
+      ],
+      "parameters": {
+        "operation": "create",
+        "table": "Errors"
+      }
+    },
+    {
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        120,
+        520
+      ]
+    },
+    {
+      "id": "github-repos",
+      "name": "Github repos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        360,
+        520
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/users/YOUR_GITHUB_USERNAME/repos?per_page=100"
+      }
+    },
+    {
+      "id": "summarize-github",
+      "name": "Summarize GitHub",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        520
+      ],
+      "parameters": {
+        "jsCode": "const repos = $input.all().map(i => i.json);\nconst languages = {}; const topics = new Set(); const lines = [];\nfor (const r of repos) {\n  if (r.fork) continue;\n  if (r.language) languages[r.language] = (languages[r.language] || 0) + 1;\n  (r.topics || []).forEach(t => topics.add(t));\n  lines.push(`${r.name}: ${r.language || \"n/a\"} - ${r.description || \"no description\"}`);\n}\nconst langText = Object.entries(languages).sort((a, b) => b[1] - a[1]).map(([l, n]) => `${l}: ${n} repos`).join(\"\\n\");\nreturn [{ json: { summary: `Languages:\\n${langText}\\n\\nTopics: ${[...topics].join(\", \")}\\n\\nRepos:\\n${lines.join(\"\\n\")}` } }];"
+      }
+    },
+    {
+      "id": "gemini-profile",
+      "name": "Gemini profile",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        840,
+        520
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "sendBody": true,
+        "specifyBody": "json"
+      }
+    },
+    {
+      "id": "clean-skills",
+      "name": "Clean skills",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        520
+      ],
+      "parameters": {
+        "jsCode": "const cand = $input.first().json.candidates[0];\nconst text = (cand.content.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join(\"\");\nconst chunks = text.match(/\\{[^{}]*\\}/g) || [];\nconst seen = new Set(); const out = [];\nfor (const chunk of chunks) {\n  let s; try { s = JSON.parse(chunk); } catch (e) { continue; }\n  const name = String(s.skill || \"\").trim();\n  const level = Math.round(Number(s.level));\n  if (!name || seen.has(name.toLowerCase()) || isNaN(level) || level < 0 || level > 5) continue;\n  seen.add(name.toLowerCase());\n  out.push({ json: { skill: name, level, evidence: String(s.evidence || \"\").slice(0, 250) } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "save-profile",
+      "name": "Save profile",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1320,
+        520
+      ],
+      "parameters": {
+        "operation": "create",
+        "table": "Profile"
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch jobs": {
+      "main": [
+        [
+          {
+            "node": "Shape jobs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape jobs": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Clean job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean job": {
+      "main": [
+        [
+          {
+            "node": "Upsert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Github repos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Github repos": {
+      "main": [
+        [
+          {
+            "node": "Summarize GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize GitHub": {
+      "main": [
+        [
+          {
+            "node": "Gemini profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini profile": {
+      "main": [
+        [
+          {
+            "node": "Clean skills",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean skills": {
+      "main": [
+        [
+          {
+            "node": "Save profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
