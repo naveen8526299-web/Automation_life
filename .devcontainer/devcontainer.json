@@ -9,5 +9,6 @@
     "3000": { "label": "Automation Life Web App", "onAutoForward": "openBrowser" },
     "5678": { "label": "n8n", "onAutoForward": "openBrowser" }
   },
-  "postCreateCommand": "npm install"
+  "postCreateCommand": "npm install",
+  "postStartCommand": "bash ./scripts/start-n8n-codespace.sh"
 }
