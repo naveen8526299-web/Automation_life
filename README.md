@@ -43,8 +43,8 @@ Open [http://localhost:3000](http://localhost:3000).
    ```text
    http://localhost:3000/api/auth/google/callback
    ```
-4. Paste your **Client ID** and **Client Secret** in **Settings & Keys**, save, and click **Connect Google Account**.
-5. Note: In Testing mode, Google expires OAuth tokens roughly every 7 days — click **Reconnect Google Account** whenever prompted.
+4. Paste your **Client ID** and **Client Secret** in **Settings & Keys**, save, and click **Connect Google Account** in **Chrome or Safari**.
+5. **Lifetime / Non-Expiring Google Token:** In **Testing** mode, Google expires OAuth refresh tokens after ~7 days. For long-lived tokens without weekly re-login, set **Google Auth Platform → Audience → Publishing status** to **In production** (you can keep it unverified for personal use).
 
 ### 2. Google Gemini & GitHub (CareerRadar)
 1. Create an API key at [Google AI Studio](https://aistudio.google.com/apikey).
@@ -66,6 +66,14 @@ docker compose up -d --build
 ```
 
 The compose file mounts `./data` for Automation Life and `n8n_data` for n8n workflows and credentials.
+
+### macOS Background Service (Always-On on Your Mac)
+
+To keep Automation Life running automatically in the background across restarts on macOS:
+
+```bash
+./scripts/install-macos-service.sh
+```
 
 ### GitHub Codespaces + n8n
 

@@ -164,9 +164,15 @@ export function SettingsTab({
           </div>
           {settings.google.connected && settings.google.testingMode && (
             <p className="mt-2 text-indigo-800">
-              Google Testing mode expires OAuth sessions after ~7 days.
+              Google Testing mode expires OAuth sessions after ~7 days. For long-lived tokens, switch <strong>Audience → Publishing status</strong> to <strong>In production</strong> in Google Cloud Console (or click Reconnect weekly).
               {settings.google.daysUntilReauthWarning !== null &&
                 ` Estimated days remaining before reconnect: ${settings.google.daysUntilReauthWarning}.`}
+            </p>
+          )}
+          {!settings.google.connected && (
+            <p className="mt-2 text-indigo-800">
+              Embedded IDE browser panes block external redirects to <code className="rounded bg-white px-1">accounts.google.com</code>. Open{' '}
+              <code className="rounded bg-white px-1">{settings.appBaseUrl}</code> in <strong>Chrome or Safari</strong> to complete Google Sign-In.
             </p>
           )}
         </div>
@@ -234,11 +240,23 @@ export function SettingsTab({
           </button>
           <a
             href="/api/auth/google"
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
           >
             <Link2 className="h-3.5 w-3.5" />
             {settings.google.connected ? 'Reconnect Google Account' : 'Connect Google Account'}
           </a>
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard.writeText(`${settings.appBaseUrl}/api/auth/google`);
+              onNotify('Copied OAuth URL — paste in Chrome or Safari to sign in');
+            }}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <Copy className="h-3.5 w-3.5" /> Copy OAuth Link
+          </button>
           {settings.google.connected && (
             <button
               type="button"
