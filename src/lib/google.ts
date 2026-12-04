@@ -16,6 +16,20 @@ const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GMAIL_API_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const CALENDAR_API_BASE = 'https://www.googleapis.com/calendar/v3';
 
+async function fetchWithRetry(url: string, init?: RequestInit, retries = 3): Promise<Response> {
+  let attempt = 0;
+  while (true) {
+    const res = await fetch(url, init);
+    if ((res.status === 429 || res.status === 503) && attempt < retries) {
+      const waitMs = 600 * Math.pow(2, attempt);
+      await new Promise((r) => setTimeout(r, waitMs));
+      attempt += 1;
+      continue;
+    }
+    return res;
+  }
+}
+
 export function buildGoogleAuthUrl(
   clientId: string,
   redirectUri: string,
@@ -204,7 +218,7 @@ export async function gmailListMessages(
     });
     if (pageToken) params.set('pageToken', pageToken);
 
-    const res = await fetch(`${GMAIL_API_BASE}/messages?${params.toString()}`, {
+    const res = await fetchWithRetry(`${GMAIL_API_BASE}/messages?${params.toString()}`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     const data = (await res.json()) as {
@@ -228,10 +242,18 @@ export async function gmailListMessages(
 export async function gmailGetMessage(
   accessToken: string,
   messageId: string,
+  format: 'full' | 'metadata' = 'full',
 ): Promise<GmailMessageDetail> {
-  const res = await fetch(`${GMAIL_API_BASE}/messages/${encodeURIComponent(messageId)}?format=full`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+  const query =
+    format === 'metadata'
+      ? 'format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date'
+      : 'format=full';
+  const res = await fetchWithRetry(
+    `${GMAIL_API_BASE}/messages/${encodeURIComponent(messageId)}?${query}`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  );
   const data = (await res.json()) as {
     id: string;
     threadId: string;
@@ -257,9 +279,34 @@ export async function gmailGetMessage(
     from: findHeader('From') || 'Unknown sender',
     dateHeader: findHeader('Date'),
     snippet: data.snippet || '',
-    bodyText: extractPlainTextFromPayload(data.payload).slice(0, 4000),
+    bodyText: format === 'full' ? extractPlainTextFromPayload(data.payload).slice(0, 4000) : '',
     labelIds: data.labelIds || [],
   };
+}
+
+export async function gmailBatchTrash(
+  accessToken: string,
+  messageIds: string[],
+): Promise<void> {
+  for (let i = 0; i < messageIds.length; i += 1000) {
+    const chunk = messageIds.slice(i, i + 1000);
+    const res = await fetchWithRetry(`${GMAIL_API_BASE}/messages/batchModify`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        ids: chunk,
+        addLabelIds: ['TRASH'],
+        removeLabelIds: ['INBOX'],
+      }),
+    });
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+      throw new Error(err.error?.message || `Gmail batch trash failed (${res.status})`);
+    }
+  }
 }
 
 export async function gmailAddLabel(
@@ -272,7 +319,7 @@ export async function gmailAddLabel(
       ? `${GMAIL_API_BASE}/messages/${encodeURIComponent(messageId)}/trash`
       : `${GMAIL_API_BASE}/messages/${encodeURIComponent(messageId)}/modify`;
 
-  const res = await fetch(endpoint, {
+  const res = await fetchWithRetry(endpoint, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,

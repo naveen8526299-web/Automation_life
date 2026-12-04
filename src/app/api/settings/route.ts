@@ -59,7 +59,7 @@ export async function PATCH(request: Request) {
         if (typeof f1.minute === 'number') s.settings.gmailFlow1.minute = Math.min(59, Math.max(0, f1.minute));
         if (typeof f1.query === 'string' && f1.query.trim()) s.settings.gmailFlow1.query = f1.query.trim();
         if (typeof f1.olderThanDays === 'number') s.settings.gmailFlow1.olderThanDays = Math.max(1, f1.olderThanDays);
-        if (typeof f1.maxPerRun === 'number') s.settings.gmailFlow1.maxPerRun = Math.min(500, Math.max(1, f1.maxPerRun));
+        if (typeof f1.maxPerRun === 'number') s.settings.gmailFlow1.maxPerRun = Math.min(1000, Math.max(1, f1.maxPerRun));
       }
 
       if (body.gmailFlow2 && typeof body.gmailFlow2 === 'object') {

@@ -8,6 +8,7 @@ import {
   calendarCreateEvent,
   getValidGoogleAccessToken,
   gmailAddLabel,
+  gmailBatchTrash,
   gmailDeleteMessagePermanent,
   gmailGetMessage,
   gmailListMessages,
@@ -262,6 +263,20 @@ function deterministicScoreJobs(
   });
 }
 
+async function mapInChunks<T, R>(
+  items: T[],
+  chunkSize: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = [];
+  for (let i = 0; i < items.length; i += chunkSize) {
+    const chunk = items.slice(i, i + chunkSize);
+    const chunkResults = await Promise.all(chunk.map(worker));
+    results.push(...chunkResults);
+  }
+  return results;
+}
+
 export async function runGmailFlow1CleanPromotions(options?: {
   mode?: ExecutionMode;
   dryRun?: boolean;
@@ -285,11 +300,15 @@ export async function runGmailFlow1CleanPromotions(options?: {
     if (mode === 'live') {
       const accessToken = await getValidGoogleAccessToken();
       const listed = await gmailListMessages(accessToken, query, maxPerRun);
-      for (const item of listed) {
-        const detail = await gmailGetMessage(accessToken, item.id);
-        messages.push(detail);
+      if (listed.length > 0) {
+        messages = await mapInChunks(listed, 8, (item) =>
+          gmailGetMessage(accessToken, item.id, 'metadata'),
+        );
         if (!dryRun) {
-          await gmailAddLabel(accessToken, item.id, 'TRASH');
+          await gmailBatchTrash(
+            accessToken,
+            listed.map((m) => m.id),
+          );
         }
       }
     } else {
@@ -371,15 +390,21 @@ export async function runGmailDeepCleanup(options: {
     let messages: GmailMessageDetail[] = [];
     if (mode === 'live') {
       const accessToken = await getValidGoogleAccessToken();
-      const listed = await gmailListMessages(accessToken, query, 100);
-      for (const item of listed) {
-        const detail = await gmailGetMessage(accessToken, item.id);
-        messages.push(detail);
+      const listed = await gmailListMessages(accessToken, query, 500);
+      if (listed.length > 0) {
+        messages = await mapInChunks(listed, 8, (item) =>
+          gmailGetMessage(accessToken, item.id, 'metadata'),
+        );
         if (!dryRun) {
           if (permanent) {
-            await gmailDeleteMessagePermanent(accessToken, item.id);
+            await mapInChunks(listed, 5, (item) =>
+              gmailDeleteMessagePermanent(accessToken, item.id),
+            );
           } else {
-            await gmailAddLabel(accessToken, item.id, 'TRASH');
+            await gmailBatchTrash(
+              accessToken,
+              listed.map((m) => m.id),
+            );
           }
         }
       }

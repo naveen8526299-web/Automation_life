@@ -49,15 +49,15 @@ function createDefaultStore(): StoreData {
         enabled: Boolean(process.env.AIRTABLE_TOKEN && process.env.AIRTABLE_BASE_ID),
       },
       gmailFlow1: {
-        enabled: false,
+        enabled: true,
         hour: 9,
         minute: 0,
         query: 'category:promotions older_than:1d',
         olderThanDays: 1,
-        maxPerRun: 50,
+        maxPerRun: 500,
       },
       gmailFlow2: {
-        enabled: false,
+        enabled: true,
         intervalMinutes: 60,
         query:
           '(is:important OR subject:(meeting OR invitation OR interview OR "google meet")) newer_than:1d -is:starred -category:promotions',

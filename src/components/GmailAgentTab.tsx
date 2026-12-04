@@ -134,7 +134,7 @@ export function GmailAgentTab({
                 <input
                   type="number"
                   min={1}
-                  max={500}
+                  max={1000}
                   value={f1Max}
                   onChange={(e) => setF1Max(Number(e.target.value))}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
