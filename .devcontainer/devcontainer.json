@@ -1,0 +1,13 @@
+{
+  "name": "automation-life",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "forwardPorts": [3000, 5678],
+  "portsAttributes": {
+    "3000": { "label": "Automation Life Web App", "onAutoForward": "openBrowser" },
+    "5678": { "label": "n8n", "onAutoForward": "openBrowser" }
+  },
+  "postCreateCommand": "npm install"
+}

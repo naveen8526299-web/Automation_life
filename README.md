@@ -57,13 +57,25 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ---
 
-## Always-On Deployment (Docker)
+## Always-On Deployment (Docker + n8n)
+
+Run both **Automation Life** (`http://localhost:3000`) and **n8n** (`http://localhost:5678`, with `N8N_PUSH_BACKEND=sse`, `N8N_SECURE_COOKIE=false`, and `TZ=Asia/Kolkata`) together:
 
 ```bash
 docker compose up -d --build
 ```
 
-The container mounts `./data` for persistent tokens, settings, skills, jobs, and logs, and runs with `TZ=Asia/Kolkata`.
+The compose file mounts `./data` for Automation Life and `n8n_data` for n8n workflows and credentials.
+
+### GitHub Codespaces + n8n
+
+This repository includes [`.devcontainer/devcontainer.json`](./.devcontainer/devcontainer.json) (forwarding ports `3000` and `5678`) and [`scripts/start-n8n-codespace.sh`](./scripts/start-n8n-codespace.sh):
+
+```bash
+./scripts/start-n8n-codespace.sh
+```
+
+You can then import [`n8n-workflows/gmail-cleanup-calendar-agent.json`](./n8n-workflows/gmail-cleanup-calendar-agent.json) and [`n8n-workflows/careerradar-agent.json`](./n8n-workflows/careerradar-agent.json) directly in n8n, or push them in one click from the **n8n Export & Docs** tab using your n8n API key.
 
 ---
 

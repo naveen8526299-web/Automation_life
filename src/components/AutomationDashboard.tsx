@@ -357,7 +357,12 @@ export function AutomationDashboard({
           />
         )}
 
-        {activeTab === 'n8n' && <N8nExportTab onNotify={notify} />}
+        {activeTab === 'n8n' && (
+          <N8nExportTab
+            githubUsername={data.settings.github.username}
+            onNotify={notify}
+          />
+        )}
       </main>
     </div>
   );

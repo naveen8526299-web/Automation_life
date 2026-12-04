@@ -94,6 +94,7 @@
       "parameters": {
         "resource": "message",
         "operation": "getAll",
+        "returnAll": false,
         "limit": 20,
         "filters": {
           "q": "(is:important OR subject:(meeting OR invitation OR interview OR \"google meet\")) newer_than:1d -is:starred -category:promotions"
@@ -129,13 +130,23 @@
       ],
       "parameters": {
         "conditions": {
-          "string": [
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
             {
-              "value1": "={{ ($json.Subject || \"\") + \" \" + ($json.snippet || \"\") }}",
-              "operation": "regex",
-              "value2": "(meeting|invitation|interview|google meet|Date:\\s*\\d{1,2}[-/]\\d{1,2}[-/]\\d{4})"
+              "id": "meeting-regex",
+              "leftValue": "={{ ($json.Subject || \"\") + \" \" + ($json.snippet || \"\") + \" \" + ($json.textPlain || \"\") }}",
+              "rightValue": "(meeting|invitation|invite|interview|google meet|zoom|teams|Date:\\s*\\d{1,2}[-/]\\d{1,2}[-/]\\d{4})",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
             }
-          ]
+          ],
+          "combinator": "and"
         }
       }
     },
@@ -150,7 +161,7 @@
       ],
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const subject = $json.Subject || \"\";\nconst text = `${subject}\\n${$json.snippet || \"\"}\\n${$json.textPlain || \"\"}`;\nconst dmy = text.match(/(?:date\\s*:\\s*)?(\\d{1,2})[-/](\\d{1,2})[-/](\\d{4})/i);\nconst range = text.match(/(?:time\\s*:\\s*)?(\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?)\\s*(?:-|to|–)\\s*(\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?)/i);\nconst parseClock = (raw) => {\n  const m = raw.trim().toLowerCase().replace(/\\s+/g, \"\").match(/^(\\d{1,2})(?:[:.](\\d{2}))?(am|pm)?$/);\n  if (!m) return null;\n  let h = Number(m[1]), min = Number(m[2] || 0);\n  if (m[3] === \"pm\" && h < 12) h += 12;\n  if (m[3] === \"am\" && h === 12) h = 0;\n  return { h, min };\n};\nlet start = $now.plus(1, \"hour\").toISO();\nlet end = $now.plus(2, \"hour\").toISO();\nif (dmy && range) {\n  const sc = parseClock(range[1]);\n  const ec = parseClock(range[2]);\n  if (sc) {\n    const pad = (n) => String(n).padStart(2, \"0\");\n    const y = dmy[3], mo = pad(dmy[2]), d = pad(dmy[1]);\n    start = `${y}-${mo}-${d}T${pad(sc.h)}:${pad(sc.min)}:00+05:30`;\n    end = ec ? `${y}-${mo}-${d}T${pad(ec.h)}:${pad(ec.min)}:00+05:30` : start;\n  }\n}\nreturn { json: { ...$json, parsedStart: start, parsedEnd: end } };"
+        "jsCode": "const subject = $json.Subject || $(\"Get many messages1\").item.json.Subject || \"\";\nconst text = `${subject}\\n${$json.snippet || \"\"}\\n${$json.textPlain || \"\"}`;\nconst ymd = text.match(/(?:date\\s*:\\s*)?(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})/i);\nconst dmy = text.match(/(?:date\\s*:\\s*)?(\\d{1,2})[-/](\\d{1,2})[-/](\\d{4})/i);\nlet matchedDate = \"\"; let year, month, day;\nif (ymd) { year = Number(ymd[1]); month = Number(ymd[2]); day = Number(ymd[3]); matchedDate = ymd[0]; }\nelse if (dmy) { day = Number(dmy[1]); month = Number(dmy[2]); year = Number(dmy[3]); matchedDate = dmy[0]; }\nconst cleanText = matchedDate ? text.replace(matchedDate, \" \") : text;\nconst range = cleanText.match(/(?:time\\s*:\\s*)?(\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?)\\s*(?:-|to|–)\\s*(\\d{1,2}(?:[:.]\\d{2}\\s*(?:am|pm)?|\\s*(?:am|pm)))/i);\nconst single = cleanText.match(/(?:time|at)\\s*:?\\s*(\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm))/i);\nconst parseClock = (raw) => {\n  const m = raw.trim().toLowerCase().replace(/\\s+/g, \"\").match(/^(\\d{1,2})(?:[:.](\\d{2}))?(am|pm)?$/);\n  if (!m) return null;\n  let h = Number(m[1]), min = Number(m[2] || 0);\n  if (m[3] === \"pm\" && h < 12) h += 12;\n  if (m[3] === \"am\" && h === 12) h = 0;\n  return { h, min };\n};\nlet start = $now.plus(1, \"hour\").toISO();\nlet end = $now.plus(2, \"hour\").toISO();\nif (year && month && day && (range || single)) {\n  const sc = parseClock(range ? range[1] : single[1]);\n  const ec = range ? parseClock(range[2]) : null;\n  if (sc && range && !/am|pm/i.test(range[1]) && /pm/i.test(range[2]) && sc.h < 12 && sc.h <= ((ec?.h % 12) || 12)) sc.h += 12;\n  if (sc) {\n    const pad = (n) => String(n).padStart(2, \"0\");\n    start = `${year}-${pad(month)}-${pad(day)}T${pad(sc.h)}:${pad(sc.min)}:00+05:30`;\n    if (ec && (ec.h * 60 + ec.min) > (sc.h * 60 + sc.min)) {\n      end = `${year}-${pad(month)}-${pad(day)}T${pad(ec.h)}:${pad(ec.min)}:00+05:30`;\n    } else {\n      const endDt = new Date(new Date(start).getTime() + 60 * 60000);\n      end = endDt.toISOString();\n    }\n  }\n}\nreturn { json: { ...$json, parsedStart: start, parsedEnd: end } };"
       }
     },
     {
@@ -165,6 +176,11 @@
       "parameters": {
         "resource": "event",
         "operation": "create",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary"
+        },
         "start": "={{ $json.parsedStart }}",
         "end": "={{ $json.parsedEnd }}",
         "useDefaultReminders": false,

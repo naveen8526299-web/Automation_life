@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildCareerRadarWorkflowJson,
+  GMAIL_WORKFLOW_JSON,
+} from './n8n-workflows.ts';
+import {
   isMeetingEmail,
   parseGeminiJobs,
   parseGeminiSkills,
@@ -91,4 +95,20 @@ test('shapeJobicyJobs and parseGeminiJobs format and score jobs accurately', () 
   assert.equal(parsed[0].score, 75);
   assert.equal(parsed[0].matched, 'Python, APIs');
   assert.equal(parsed[0].action, 'apply now');
+});
+
+test('exported n8n workflows include meeting parser and CareerRadar sub-nodes', () => {
+  const gmailNodeNames = GMAIL_WORKFLOW_JSON.nodes.map((n) => n.name);
+  assert.ok(gmailNodeNames.includes('If Meeting Email'));
+  assert.ok(gmailNodeNames.includes('Parse Meeting Date & Time'));
+  assert.ok(gmailNodeNames.includes('Create an event'));
+
+  const cr = buildCareerRadarWorkflowJson('naveen8526299-web');
+  const crNodeNames = cr.nodes.map((n) => n.name);
+  assert.ok(crNodeNames.includes('AI Agent'));
+  assert.ok(crNodeNames.includes('Gemini Chat Model'));
+  assert.ok(crNodeNames.includes('Get_profile'));
+  assert.ok(crNodeNames.includes('Save error'));
+  assert.ok(cr.connections['Gemini Chat Model']?.ai_languageModel?.length);
+  assert.ok(cr.connections.Get_profile?.ai_tool?.length);
 });

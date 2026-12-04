@@ -69,6 +69,44 @@
       }
     },
     {
+      "id": "gemini-chat-model",
+      "name": "Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        760,
+        320
+      ],
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite"
+      }
+    },
+    {
+      "id": "get-profile-tool",
+      "name": "Get_profile",
+      "type": "n8n-nodes-base.airtableTool",
+      "typeVersion": 2.1,
+      "position": [
+        960,
+        320
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "mode": "name",
+          "value": "CareerRadar"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Profile"
+        },
+        "returnAll": true
+      }
+    },
+    {
       "id": "clean-job",
       "name": "Clean job",
       "type": "n8n-nodes-base.code",
@@ -91,9 +129,31 @@
         120
       ],
       "parameters": {
+        "resource": "record",
         "operation": "upsert",
-        "table": "Jobs",
+        "base": {
+          "__rl": true,
+          "mode": "name",
+          "value": "CareerRadar"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Jobs"
+        },
         "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "={{ $json.role }}",
+            "date": "={{ $json.date }}",
+            "company": "={{ $json.company }}",
+            "source": "={{ $json.source }}",
+            "link": "={{ $json.link }}",
+            "score": "={{ $json.score }}",
+            "matched": "={{ $json.matched }}",
+            "missing": "={{ $json.missing }}",
+            "action": "={{ $json.action }}"
+          },
           "matchingColumns": [
             "link"
           ]
@@ -107,11 +167,29 @@
       "typeVersion": 2.1,
       "position": [
         600,
-        300
+        320
       ],
       "parameters": {
+        "resource": "record",
         "operation": "create",
-        "table": "Errors"
+        "base": {
+          "__rl": true,
+          "mode": "name",
+          "value": "CareerRadar"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Errors"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "time": "={{ $now.toISO() }}",
+            "url": "https://jobicy.com/api/v2/remote-jobs?count=20&tag=python",
+            "message": "={{ $json.error?.message || \"Fetch jobs failed\" }}"
+          }
+        }
       }
     },
     {
@@ -121,7 +199,7 @@
       "typeVersion": 1,
       "position": [
         120,
-        520
+        560
       ]
     },
     {
@@ -131,11 +209,11 @@
       "typeVersion": 4.2,
       "position": [
         360,
-        520
+        560
       ],
       "parameters": {
         "method": "GET",
-        "url": "https://api.github.com/users/YOUR_GITHUB_USERNAME/repos?per_page=100"
+        "url": "https://api.github.com/users/naveen8526299-web/repos?per_page=100"
       }
     },
     {
@@ -145,7 +223,7 @@
       "typeVersion": 2,
       "position": [
         600,
-        520
+        560
       ],
       "parameters": {
         "jsCode": "const repos = $input.all().map(i => i.json);\nconst languages = {}; const topics = new Set(); const lines = [];\nfor (const r of repos) {\n  if (r.fork) continue;\n  if (r.language) languages[r.language] = (languages[r.language] || 0) + 1;\n  (r.topics || []).forEach(t => topics.add(t));\n  lines.push(`${r.name}: ${r.language || \"n/a\"} - ${r.description || \"no description\"}`);\n}\nconst langText = Object.entries(languages).sort((a, b) => b[1] - a[1]).map(([l, n]) => `${l}: ${n} repos`).join(\"\\n\");\nreturn [{ json: { summary: `Languages:\\n${langText}\\n\\nTopics: ${[...topics].join(\", \")}\\n\\nRepos:\\n${lines.join(\"\\n\")}` } }];"
@@ -158,13 +236,17 @@
       "typeVersion": 4.2,
       "position": [
         840,
-        520
+        560
       ],
       "parameters": {
         "method": "POST",
         "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
         "sendBody": true,
-        "specifyBody": "json"
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: 'Using this GitHub summary, return JSON only in the form {\"skills\":[{\"skill\":\"name\",\"level\":0-5,\"evidence\":\"short proof\"}]}. Give a level only when there is evidence in the summary. Be conservative, most levels should be 1 to 3. Do not invent skills.\\n\\n' + $json.summary }] }], generationConfig: { responseMimeType: 'application/json' } }) }}"
       }
     },
     {
@@ -174,10 +256,10 @@
       "typeVersion": 2,
       "position": [
         1080,
-        520
+        560
       ],
       "parameters": {
-        "jsCode": "const cand = $input.first().json.candidates[0];\nconst text = (cand.content.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join(\"\");\nconst chunks = text.match(/\\{[^{}]*\\}/g) || [];\nconst seen = new Set(); const out = [];\nfor (const chunk of chunks) {\n  let s; try { s = JSON.parse(chunk); } catch (e) { continue; }\n  const name = String(s.skill || \"\").trim();\n  const level = Math.round(Number(s.level));\n  if (!name || seen.has(name.toLowerCase()) || isNaN(level) || level < 0 || level > 5) continue;\n  seen.add(name.toLowerCase());\n  out.push({ json: { skill: name, level, evidence: String(s.evidence || \"\").slice(0, 250) } });\n}\nreturn out;"
+        "jsCode": "const cand = $input.first().json.candidates[0];\nconst text = (cand.content.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join(\"\");\nconst chunks = text.match(/\\{[^{}]*\\}/g) || [];\nconst seen = new Set(); const out = [];\nfor (const chunk of chunks) {\n  let s; try { s = JSON.parse(chunk); } catch (e) { continue; }\n  const name = String(s.skill || \"\").trim();\n  const level = Math.round(Number(s.level));\n  if (!name || seen.has(name.toLowerCase()) || isNaN(level) || level < 0 || level > 5) continue;\n  seen.add(name.toLowerCase());\n  out.push({ json: { skill: name, level, evidence: String(s.evidence || \"\").slice(0, 250) } });\n}\nif (out.length === 0) throw new Error(\"No skills found. Text started with: \" + text.slice(0, 150));\nreturn out;"
       }
     },
     {
@@ -187,11 +269,29 @@
       "typeVersion": 2.1,
       "position": [
         1320,
-        520
+        560
       ],
       "parameters": {
+        "resource": "record",
         "operation": "create",
-        "table": "Profile"
+        "base": {
+          "__rl": true,
+          "mode": "name",
+          "value": "CareerRadar"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Profile"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "skill": "={{ $json.skill }}",
+            "level": "={{ $json.level }}",
+            "evidence": "={{ $json.evidence }}"
+          }
+        }
       }
     }
   ],
@@ -231,6 +331,28 @@
           {
             "node": "AI Agent",
             "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get_profile": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
             "index": 0
           }
         ]
